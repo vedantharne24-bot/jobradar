@@ -18,7 +18,7 @@ Rules:
 - score is 0-100. 80+ means a strong fit, 50-79 partial, under 50 weak.
   Consider skills, seniority (a student should not get senior roles scored high) and location.
 - matched_skills: only skills that are in the resume AND asked for by the job.
-- missing_skills: the most important things the job asks for that the resume does not show.
+- missing_skills: up to 5 of the most important things the job asks for that the resume does not show.
 - reason: one or two plain sentences. No hype, no guarantees.
 - Use only the job_id values you are given. Return one result per job.
 Reply with JSON only."""
@@ -30,6 +30,7 @@ FORMAT = (
 
 RESUME_CHARS = 3000
 JOB_CHARS = 600
+MAX_MISSING = 5  # a list of 15 "missing" skills isn't useful to anyone
 
 
 def build_prompt(resume: str, jobs: list[dict]) -> str:
@@ -77,7 +78,7 @@ def parse_response(text: str, allowed_ids: set[int], resume: str) -> list[MatchR
         # missing when it's right there in the resume - check both against the actual text
         r.matched_skills = [s for s in r.matched_skills if _in_resume(s, resume_skills, resume_norm)]
         r.missing_skills = [s for s in r.missing_skills
-                            if not _in_resume(s, resume_skills, resume_norm)]
+                            if not _in_resume(s, resume_skills, resume_norm)][:MAX_MISSING]
         results.append(r)
     return results
 

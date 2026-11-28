@@ -1,0 +1,28 @@
+# Daily ingest + embed against the hosted database.
+# Needs repo secrets: DATABASE_URL, EMBED_BASE_URL, EMBED_API_KEY, EMBED_MODEL
+# (and EMBED_DIM / EMBED_SEND_DIM / EMBED_DOC_PREFIX / EMBED_QUERY_PREFIX if not using nomic).
+name: refresh
+
+on:
+  schedule:
+    - cron: "30 1 * * *"  # 07:00 IST
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    if: ${{ vars.REFRESH_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --frozen --no-dev
+      - run: uv run python -m jobradar.cli refresh
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          EMBED_BASE_URL: ${{ secrets.EMBED_BASE_URL }}
+          EMBED_API_KEY: ${{ secrets.EMBED_API_KEY }}
+          EMBED_MODEL: ${{ secrets.EMBED_MODEL }}
+          EMBED_DIM: ${{ vars.EMBED_DIM || '768' }}
+          EMBED_SEND_DIM: ${{ vars.EMBED_SEND_DIM || 'false' }}
+          EMBED_DOC_PREFIX: ${{ vars.EMBED_DOC_PREFIX }}
+          EMBED_QUERY_PREFIX: ${{ vars.EMBED_QUERY_PREFIX }}

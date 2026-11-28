@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jobradar</title>
+<style>
+  :root { --fg: #1d1d1f; --muted: #6b6b70; --line: #e3e3e6; --bg: #fafafa; --accent: #0b6e4f; --warn: #a15c00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ececee; --muted: #9a9aa0; --line: #2c2c30; --bg: #141416; --accent: #4cc39a; --warn: #e0a24a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 20px; font-size: 14px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: inherit; color: var(--muted); cursor: pointer; }
+  .tabs button.on { color: var(--fg); border-color: var(--accent); }
+  input[type=text], textarea, select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  input[type=text] { width: 100%; }
+  textarea { width: 100%; min-height: 180px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+  .row label { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .row input[type=text] { width: 160px; }
+  button.go { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  button.go:disabled { opacity: .6; cursor: wait; }
+  #status { color: var(--muted); font-size: 14px; margin: 16px 0 8px; min-height: 1.5em; }
+  .job { border-top: 1px solid var(--line); padding: 14px 0; }
+  .job a { color: var(--fg); font-weight: 600; text-decoration: none; }
+  .job a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .snippet { font-size: 14px; margin-top: 4px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  .chip.have { border-color: var(--accent); color: var(--accent); }
+  .chip.miss { border-color: var(--warn); color: var(--warn); }
+  .why { margin-top: 6px; font-size: 14px; }
+  .score { font-weight: 600; color: var(--accent); margin-right: 6px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>jobradar</h1>
+  <p class="sub" id="stats">&nbsp;</p>
+
+  <div class="tabs">
+    <button class="on" data-tab="search">Search</button>
+    <button data-tab="match">Match my resume</button>
+  </div>
+
+  <form id="searchForm">
+    <input type="text" id="q" placeholder="e.g. backend intern python, llm engineer, data analyst sql" required minlength="2">
+    <div class="row">
+      <button class="go" type="submit">Search</button>
+    </div>
+  </form>
+
+  <form id="matchForm" hidden>
+    <textarea id="resume" placeholder="Paste your resume as plain text (education, skills, projects)..." required minlength="50"></textarea>
+    <div class="row">
+      <label><input type="checkbox" id="rerank" checked> explain matches with the LLM</label>
+      <button class="go" type="submit">Find matches</button>
+    </div>
+  </form>
+
+  <div class="row" id="filters">
+    <label><input type="checkbox" id="remote"> remote only</label>
+    <label>location <input type="text" id="location" placeholder="any"></label>
+    <label>level
+      <select id="level">
+        <option value="">any</option><option value="intern">intern</option>
+        <option value="entry">entry</option><option value="unspecified">unspecified</option>
+        <option value="senior">senior</option>
+      </select>
+    </label>
+    <label>retrieval
+      <select id="mode"><option>hybrid</option><option>keyword</option><option>vector</option></select>
+    </label>
+  </div>
+
+  <div id="status"></div>
+  <div id="results"></div>
+
+  <footer>Jobs come from the companies' public Greenhouse, Lever and Ashby boards and link back to the original posting.
+    Match scores are an estimate from a language model, not a hiring prediction.</footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let tab = "search";
+
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  $("searchForm").hidden = tab !== "search";
+  $("matchForm").hidden = tab !== "match";
+  $("results").replaceChildren();
+  $("status").textContent = "";
+}));
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else node.setAttribute(k, v);
+  }
+  // text only: job data comes from third-party sites, never put it in innerHTML
+  for (const c of children) node.append(c);
+  return node;
+}
+
+function filters() {
+  return { remote: $("remote").checked, location: $("location").value.trim() || null,
+           level: $("level").value || null, mode: $("mode").value };
+}
+
+function renderJob(job, resumeSkills) {
+  const where = [job.location, job.remote ? "remote" : ""].filter(Boolean).join(" · ");
+  const posted = job.posted_at ? new Date(job.posted_at).toLocaleDateString() : "";
+  const card = el("div", { class: "job" },
+    el("a", { href: job.url, target: "_blank", rel: "noopener noreferrer" }, job.title),
+    el("div", { class: "meta" }, [job.company, where, job.level, posted].filter(Boolean).join(" · ")));
+
+  if (job.match) {
+    const why = el("div", { class: "why" }, el("span", { class: "score" }, String(job.match.score)), job.match.reason);
+    card.append(why);
+    const chips = el("div", { class: "chips" });
+    job.match.matched_skills.forEach((s) => chips.append(el("span", { class: "chip have" }, s)));
+    job.match.missing_skills.forEach((s) => chips.append(el("span", { class: "chip miss" }, "missing: " + s)));
+    card.append(chips);
+  } else {
+    card.append(el("div", { class: "snippet" }, job.snippet + "…"));
+    const have = new Set(resumeSkills || []);
+    const chips = el("div", { class: "chips" });
+    job.skills.slice(0, 10).forEach((s) => chips.append(el("span", { class: have.has(s) ? "chip have" : "chip" }, s)));
+    card.append(chips);
+  }
+  return card;
+}
+
+async function run(form, request) {
+  const button = form.querySelector("button.go");
+  button.disabled = true;
+  $("results").replaceChildren();
+  $("status").textContent = tab === "match" && $("rerank").checked ? "Matching… (the LLM step can take a little while)" : "Searching…";
+  const t = performance.now();
+  try {
+    const resp = await request();
+    if (!resp.ok) throw new Error((await resp.json()).detail?.[0]?.msg || resp.statusText);
+    const data = await resp.json();
+    const secs = ((performance.now() - t) / 1000).toFixed(1);
+    let msg = `${data.results.length} results in ${secs}s`;
+    if (data.resume_skills) msg += ` · skills found in your resume: ${data.resume_skills.join(", ") || "none"}`;
+    $("status").textContent = msg;
+    data.results.forEach((j) => $("results").append(renderJob(j, data.resume_skills)));
+  } catch (e) {
+    $("status").textContent = "Something went wrong: " + e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("searchForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = filters();
+  const params = new URLSearchParams({ q: $("q").value, mode: f.mode, remote: f.remote });
+  if (f.location) params.set("location", f.location);
+  if (f.level) params.set("level", f.level);
+  run(e.target, () => fetch("/api/search?" + params));
+});
+
+$("matchForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const body = { resume: $("resume").value, rerank: $("rerank").checked, ...filters() };
+  run(e.target, () => fetch("/api/match", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+});
+
+fetch("/api/stats").then((r) => r.json()).then((s) => {
+  const when = s.last_refresh ? new Date(s.last_refresh).toLocaleString() : "never";
+  $("stats").textContent = `${s.open_jobs.toLocaleString()} open jobs from ${s.companies} companies (${s.internships} internships) · refreshed ${when}`;
+}).catch(() => {});
+</script>
+</body>
+</html>

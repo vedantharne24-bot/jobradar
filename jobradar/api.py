@@ -1,0 +1,110 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from .config import get_settings
+from .db import make_pool
+from .embed import Embedder
+from .matching import match_resume, search
+from .rerank import Reranker
+from .search import Filters, fetch_jobs
+
+STATIC = Path(__file__).with_name("static")
+Mode = Literal["hybrid", "keyword", "vector"]
+Level = Literal["intern", "entry", "senior", "unspecified"]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    app.state.pool = make_pool()
+    app.state.embedder = Embedder(settings)
+    app.state.reranker = Reranker(settings)
+    yield
+    app.state.pool.close()
+
+
+app = FastAPI(title="jobradar", lifespan=lifespan)
+
+
+def job_out(job: dict, reason=None) -> dict:
+    out = {k: v for k, v in job.items() if k != "description"}
+    out["snippet"] = " ".join(job["description"][:300].split())
+    if reason:
+        out["match"] = reason.model_dump(exclude={"job_id"})
+    return out
+
+
+@app.get("/api/search")
+def api_search(
+    request: Request,
+    q: str = Query(min_length=2, max_length=300),
+    mode: Mode = "hybrid",
+    remote: bool = False,
+    location: str | None = None,
+    level: Level | None = None,
+    limit: int = Query(20, ge=1, le=50),
+):
+    filters = Filters(remote=remote, location=location, level=level)
+    with request.app.state.pool.connection() as conn:
+        jobs = search(conn, request.app.state.embedder, q, filters, mode=mode, limit=limit)
+    return {"results": [job_out(j) for j in jobs]}
+
+
+class MatchRequest(BaseModel):
+    resume: str = Field(min_length=50, max_length=20000)
+    remote: bool = False
+    location: str | None = None
+    level: Level | None = None
+    mode: Mode = "hybrid"
+    rerank: bool = True
+    limit: int = Field(20, ge=1, le=50)
+
+
+@app.post("/api/match")
+def api_match(request: Request, body: MatchRequest):
+    settings = get_settings()
+    filters = Filters(remote=body.remote, location=body.location, level=body.level)
+    reranker = request.app.state.reranker if body.rerank else None
+    with request.app.state.pool.connection() as conn:
+        result = match_resume(conn, request.app.state.embedder, body.resume, filters,
+                              mode=body.mode, limit=body.limit, reranker=reranker,
+                              rerank_top=settings.rerank_top)
+    return {
+        "resume_skills": result.resume_skills,
+        "reranked": bool(result.reasons),
+        "results": [job_out(j, result.reasons.get(j["id"])) for j in result.jobs],
+    }
+
+
+@app.get("/api/jobs/{job_id}")
+def api_job(request: Request, job_id: int):
+    with request.app.state.pool.connection() as conn:
+        jobs = fetch_jobs(conn, [job_id])
+    if not jobs:
+        raise HTTPException(404, "job not found")
+    return jobs[0]
+
+
+@app.get("/api/stats")
+def api_stats(request: Request):
+    with request.app.state.pool.connection() as conn:
+        counts = conn.execute(
+            """select count(*) filter (where closed_at is null) as open_jobs,
+                      count(distinct company) filter (where closed_at is null) as companies,
+                      count(*) filter (where closed_at is null and level = 'intern') as internships
+               from jobs"""
+        ).fetchone()
+        last = conn.execute(
+            "select max(finished_at) as last_refresh from ingest_runs where error is null"
+        ).fetchone()
+    return {**counts, **last}
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC / "index.html")

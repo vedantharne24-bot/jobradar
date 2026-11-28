@@ -18,7 +18,8 @@ def fetch(client: httpx.Client, board: str, name: str) -> list[JobPosting]:
                 source="greenhouse",
                 board=board,
                 source_id=str(job["id"]),
-                company=job.get("company_name") or name,
+                # company_name is sometimes "Rubrik Job Board" etc, the configured name is cleaner
+                company=name,
                 title=job["title"].strip(),
                 location=location,
                 remote="remote" in location.lower(),
