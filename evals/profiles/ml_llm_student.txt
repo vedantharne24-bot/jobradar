@@ -1,0 +1,8 @@
+Final-year student, B.Tech in Artificial Intelligence. Interested in machine learning and LLM engineering roles (intern or new grad).
+
+Skills: Python, PyTorch, scikit-learn, Pandas, NumPy, LLMs, RAG, embeddings, LangChain, Hugging Face, prompt engineering, SQL
+
+Projects:
+- RAG chatbot over college notes using embeddings + ChromaDB and a local LLM, with a small retrieval eval.
+- Fine-tuned a BERT model for sentiment classification (F1 0.89).
+- Kaggle: house price regression, top 15%.

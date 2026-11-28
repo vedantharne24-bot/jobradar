@@ -1,0 +1,7 @@
+Second-year student (B.Sc Statistics). Looking for a data analyst or business analyst internship in Bengaluru or Mumbai.
+
+Skills: SQL, Excel, Power BI, Tableau, Python, Pandas, statistics, A/B testing basics
+
+Projects:
+- Sales dashboard in Power BI for a local retail shop (monthly revenue, top products).
+- Analysed 2 years of college placement data in Python and presented findings to the placement cell.

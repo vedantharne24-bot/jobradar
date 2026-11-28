@@ -1,0 +1,7 @@
+Final-year B.E. (IT) student. Interested in DevOps, SRE or cloud infrastructure internships / new grad roles.
+
+Skills: Linux, Docker, Kubernetes, AWS (EC2, S3), Terraform, CI/CD with GitHub Actions, Python, Bash, Git
+
+Projects:
+- Set up a CI/CD pipeline that builds, tests and deploys a Flask app to AWS with Docker.
+- Deployed a 3-node Kubernetes cluster at home and wrote Terraform for the AWS version.

@@ -1,0 +1,8 @@
+Third-year B.Tech Computer Science student, Pune. Looking for a backend or software engineering internship.
+
+Skills: Python, FastAPI, Flask, SQL, PostgreSQL, REST APIs, Git, Docker (basic), Data Structures & Algorithms
+
+Projects:
+- Built a URL shortener API with FastAPI and PostgreSQL, with rate limiting and tests.
+- College event registration portal (Flask + MySQL) used by about 300 students.
+- Solved 400+ DSA problems on LeetCode.

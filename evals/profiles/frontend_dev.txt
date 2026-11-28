@@ -1,0 +1,8 @@
+Recent graduate (2026), frontend developer. Want an entry-level frontend or full-stack role, remote is fine.
+
+Skills: JavaScript, TypeScript, React, Next.js, HTML, CSS, Tailwind, Node.js, REST APIs, Figma, Git
+
+Experience:
+- 6-month frontend internship at a small startup: built dashboard screens in React + TypeScript.
+Projects:
+- Portfolio site in Next.js; expense tracker app with React and a Node.js API.
