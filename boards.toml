@@ -1,0 +1,58 @@
+# Public job boards that get indexed. Format: slug = "Display name"
+# greenhouse  https://boards-api.greenhouse.io/v1/boards/<slug>/jobs
+# lever       https://api.lever.co/v0/postings/<slug>
+# ashby       https://api.ashbyhq.com/posting-api/job-board/<slug>
+# None of these need an API key.
+
+[greenhouse]
+groww = "Groww"
+inmobi = "InMobi"
+druva = "Druva"
+rubrik = "Rubrik"
+stripe = "Stripe"
+airbnb = "Airbnb"
+databricks = "Databricks"
+figma = "Figma"
+discord = "Discord"
+gitlab = "GitLab"
+anthropic = "Anthropic"
+cloudflare = "Cloudflare"
+robinhood = "Robinhood"
+dropbox = "Dropbox"
+reddit = "Reddit"
+instacart = "Instacart"
+coinbase = "Coinbase"
+mongodb = "MongoDB"
+elastic = "Elastic"
+twilio = "Twilio"
+okta = "Okta"
+datadog = "Datadog"
+samsara = "Samsara"
+lyft = "Lyft"
+pinterest = "Pinterest"
+duolingo = "Duolingo"
+asana = "Asana"
+vercel = "Vercel"
+scaleai = "Scale AI"
+
+[lever]
+cred = "CRED"
+meesho = "Meesho"
+zeta = "Zeta"
+paytm = "Paytm"
+mindtickle = "Mindtickle"
+spotify = "Spotify"
+palantir = "Palantir"
+
+[ashby]
+sarvam = "Sarvam AI"
+openai = "OpenAI"
+notion = "Notion"
+ramp = "Ramp"
+linear = "Linear"
+perplexity = "Perplexity"
+elevenlabs = "ElevenLabs"
+supabase = "Supabase"
+replit = "Replit"
+cohere = "Cohere"
+posthog = "PostHog"

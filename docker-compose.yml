@@ -1,0 +1,31 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: jobradar
+      POSTGRES_PASSWORD: jobradar
+      POSTGRES_DB: jobradar
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobradar"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://jobradar:jobradar@db:5432/jobradar
+      EMBED_BASE_URL: http://host.docker.internal:11434/v1
+      LLM_BASE_URL: http://host.docker.internal:11434/v1
+    ports:
+      - "127.0.0.1:8010:8000"
+    profiles: ["app"]
+
+volumes:
+  pgdata:
