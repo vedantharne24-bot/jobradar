@@ -92,7 +92,7 @@ def search_ids(conn: psycopg.Connection, *, mode: str, filters: Filters,
     return [doc_id for doc_id, _ in rrf([keyword, vector])[:limit]]
 
 
-JOB_COLUMNS = """id, source, company, title, location, remote, level, url, skills, posted_at,
+JOB_COLUMNS = """id, source, source_id, company, title, location, remote, level, url, skills, posted_at,
                  left(description, 4000) as description"""
 
 

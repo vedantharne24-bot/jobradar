@@ -1,9 +1,29 @@
 import argparse
 import logging
+import time
+from pathlib import Path
 
 from .config import get_settings
 from .db import connect, init_db
+from .embed import Embedder, embed_pending
 from .ingest import ingest_all, load_boards
+from .matching import match_resume, search
+from .rerank import Reranker
+from .search import Filters
+
+
+def _filters(args) -> Filters:
+    return Filters(remote=args.remote, location=args.location, level=args.level)
+
+
+def _print_job(i, job, reason=None):
+    where = job["location"] + (" (remote)" if job["remote"] else "")
+    print(f"{i:>2}. {job['title']} - {job['company']} | {where} | {job['level']}")
+    if reason:
+        print(f"    score {reason.score}: {reason.reason}")
+        if reason.missing_skills:
+            print(f"    missing: {', '.join(reason.missing_skills)}")
+    print(f"    {job['url']}")
 
 
 def cmd_init_db(args):
@@ -20,6 +40,44 @@ def cmd_ingest(args):
     with connect() as conn:
         total = ingest_all(conn, boards)
     print(f"boards: {len(boards)}  {total}")
+
+
+def cmd_embed(args):
+    t = time.perf_counter()
+    with connect() as conn:
+        n = embed_pending(conn, Embedder(), batch_size=args.batch, limit=args.limit)
+    print(f"embedded {n} jobs in {time.perf_counter() - t:.1f}s")
+
+
+def cmd_refresh(args):
+    """what the daily cron runs"""
+    with connect() as conn:
+        total = ingest_all(conn, load_boards(get_settings().boards_file))
+        print(total)
+        print("embedded", embed_pending(conn, Embedder()))
+
+
+def cmd_search(args):
+    with connect() as conn:
+        jobs = search(conn, Embedder(), args.query, _filters(args), mode=args.mode,
+                      limit=args.limit)
+    for i, job in enumerate(jobs, 1):
+        _print_job(i, job)
+
+
+def cmd_match(args):
+    resume = Path(args.resume).read_text(encoding="utf-8")
+    settings = get_settings()
+    reranker = None if args.no_rerank else Reranker(settings)
+    t = time.perf_counter()
+    with connect() as conn:
+        result = match_resume(conn, Embedder(), resume, _filters(args), mode=args.mode,
+                              limit=args.limit, reranker=reranker,
+                              rerank_top=settings.rerank_top)
+    print(f"resume skills: {', '.join(result.resume_skills)}")
+    print(f"({time.perf_counter() - t:.1f}s)\n")
+    for i, job in enumerate(result.jobs, 1):
+        _print_job(i, job, result.reasons.get(job["id"]))
 
 
 def cmd_stats(args):
@@ -52,6 +110,31 @@ def main():
     p.add_argument("--source", choices=["greenhouse", "lever", "ashby"])
     p.add_argument("--board")
     p.set_defaults(func=cmd_ingest)
+
+    p = sub.add_parser("embed", help="embed new or changed jobs")
+    p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--limit", type=int)
+    p.set_defaults(func=cmd_embed)
+
+    sub.add_parser("refresh", help="ingest + embed").set_defaults(func=cmd_refresh)
+
+    def add_filters(p):
+        p.add_argument("--mode", choices=["hybrid", "keyword", "vector"], default="hybrid")
+        p.add_argument("--remote", action="store_true")
+        p.add_argument("--location")
+        p.add_argument("--level", choices=["intern", "entry", "senior", "unspecified"])
+        p.add_argument("--limit", type=int, default=10)
+
+    p = sub.add_parser("search")
+    p.add_argument("query")
+    add_filters(p)
+    p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("match", help="match a resume (.txt) against open jobs")
+    p.add_argument("resume")
+    p.add_argument("--no-rerank", action="store_true")
+    add_filters(p)
+    p.set_defaults(func=cmd_match)
 
     sub.add_parser("stats").set_defaults(func=cmd_stats)
 

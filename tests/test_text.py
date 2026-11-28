@@ -3,7 +3,7 @@ from jobradar.text import detect_level, fingerprint, html_to_text
 
 
 def test_html_to_text_handles_double_escaped_greenhouse_content():
-    raw = "&lt;div&gt;&lt;strong&gt;About us&lt;/strong&gt;&lt;/div&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;li&gt;SQL &amp;amp; APIs&lt;/li&gt;&lt;/ul&gt;"
+    raw = "&lt;div&gt;&lt;strong&gt;About us&lt;/strong&gt;&lt;/div&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;li&gt;SQL &amp;amp; APIs&lt;/li&gt;&lt;/ul&gt;"  # noqa: E501
     text = html_to_text(raw)
     assert "About us" in text
     assert "- Python" in text
