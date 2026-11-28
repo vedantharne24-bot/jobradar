@@ -1,0 +1,80 @@
+import logging
+
+import httpx
+import numpy as np
+import psycopg
+
+from .config import Settings, get_settings
+
+log = logging.getLogger(__name__)
+
+# the start of a description is usually the useful part (role + requirements);
+# the tail is benefits and legal text that just adds noise to the vector
+DESCRIPTION_CHARS = 1500
+
+
+class Embedder:
+    def __init__(self, settings: Settings | None = None):
+        self.s = settings or get_settings()
+        self.client = httpx.Client(
+            base_url=self.s.embed_base_url,
+            headers={"Authorization": f"Bearer {self.s.embed_api_key}"},
+            timeout=120,
+        )
+
+    def _embed(self, texts: list[str]) -> list[np.ndarray]:
+        body = {"model": self.s.embed_model, "input": texts}
+        if self.s.embed_send_dim:
+            body["dimensions"] = self.s.embed_dim
+        resp = self.client.post("/embeddings", json=body)
+        resp.raise_for_status()
+        data = sorted(resp.json()["data"], key=lambda d: d["index"])
+        vectors = [np.asarray(d["embedding"], dtype=np.float32) for d in data]
+        if vectors and len(vectors[0]) != self.s.embed_dim:
+            raise ValueError(
+                f"model returned {len(vectors[0])} dims but EMBED_DIM is {self.s.embed_dim}"
+            )
+        return vectors
+
+    def embed_documents(self, texts: list[str]) -> list[np.ndarray]:
+        return self._embed([self.s.embed_doc_prefix + t for t in texts])
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return self._embed([self.s.embed_query_prefix + text])[0]
+
+
+def job_text(job: dict) -> str:
+    skills = ", ".join(job["skills"])
+    return (
+        f"{job['title']}\n{job['company']} - {job['location']}\n"
+        f"Skills: {skills}\n\n{job['description'][:DESCRIPTION_CHARS]}"
+    )
+
+
+def embed_pending(
+    conn: psycopg.Connection, embedder: Embedder, batch_size: int = 32, limit: int | None = None
+) -> int:
+    """Embed open jobs that are new or whose text changed since they were last embedded."""
+    done = 0
+    while limit is None or done < limit:
+        rows = conn.execute(
+            """select id, title, company, location, skills, description, content_hash
+               from jobs
+               where closed_at is null
+                 and (embedding is null or embedded_hash is distinct from content_hash)
+               order by id limit %s""",
+            (batch_size,),
+        ).fetchall()
+        if not rows:
+            break
+        vectors = embedder.embed_documents([job_text(r) for r in rows])
+        with conn.cursor() as cur:
+            cur.executemany(
+                "update jobs set embedding = %s, embedded_hash = %s where id = %s",
+                [(v, r["content_hash"], r["id"]) for r, v in zip(rows, vectors, strict=True)],
+            )
+        conn.commit()
+        done += len(rows)
+        if done % 1024 < batch_size:
+            log.info("embedded %d", done)
+    return done
