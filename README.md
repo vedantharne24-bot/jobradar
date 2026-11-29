@@ -26,8 +26,8 @@ A job that disappears from its board on the next run gets `closed_at` set instea
 deleted. If a board fails or returns zero jobs, nothing on it is closed: an empty response is
 more likely a broken API than every job closing at once.
 
-**Index.** Embeddings use `nomic-embed-text` (768 dims) on title + company + location + skills
-+ the first 1,500 characters of the description. The start of a posting is usually the role and
+**Index.** Embeddings use `nomic-embed-text` (768 dims) on title, company, location, skills
+and the first 1,500 characters of the description. The start of a posting is usually the role and
 requirements, and the tail is benefits and legal text. A content hash means a daily refresh
 only re-embeds jobs that actually changed.
 
