@@ -12,6 +12,7 @@ from .embed import Embedder
 from .matching import match_resume, search
 from .rerank import Reranker
 from .search import Filters, fetch_jobs
+from .skills import extract_skills
 
 STATIC = Path(__file__).with_name("static")
 Mode = Literal["hybrid", "keyword", "vector"]
@@ -88,6 +89,16 @@ def api_job(request: Request, job_id: int):
     if not jobs:
         raise HTTPException(404, "job not found")
     return jobs[0]
+
+
+class TextIn(BaseModel):
+    text: str = Field(max_length=20000)
+
+
+@app.post("/api/skills")
+def api_skills(body: TextIn):
+    """Same skill dictionary the index uses - lets other services check skill claims."""
+    return {"skills": extract_skills(body.text)}
 
 
 @app.get("/api/stats")
