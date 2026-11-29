@@ -15,6 +15,13 @@ dependencies = [
     "pydantic-settings>=2.6",
 ]
 
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["jobradar"]
+
 [dependency-groups]
 dev = ["pytest>=8.3", "ruff>=0.8"]
 
