@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -11,6 +11,7 @@ from .db import make_pool
 from .embed import Embedder
 from .matching import match_resume, search
 from .rerank import Reranker
+from .resume import MAX_BYTES, ResumeError, resume_text
 from .search import Filters, fetch_jobs
 from .skills import extract_skills
 
@@ -82,6 +83,16 @@ def api_match(request: Request, body: MatchRequest):
     }
 
 
+@app.post("/api/resume")
+def api_resume(file: UploadFile):
+    """Text of an uploaded resume. Nothing is saved: the page puts the text in the box for checking."""
+    data = file.file.read(MAX_BYTES + 1)  # one byte over is enough to know it's too big
+    try:
+        return {"text": resume_text(data, file.filename or "")}
+    except ResumeError as e:
+        raise HTTPException(422, str(e)) from e
+
+
 @app.get("/api/jobs/{job_id}")
 def api_job(request: Request, job_id: int):
     with request.app.state.pool.connection() as conn:
@@ -118,4 +129,5 @@ def api_stats(request: Request):
 
 @app.get("/", include_in_schema=False)
 def index():
-    return FileResponse(STATIC / "index.html")
+    # no-cache = ask the server every time, so a new version of the page shows up straight away
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})

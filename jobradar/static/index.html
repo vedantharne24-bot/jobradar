@@ -25,6 +25,10 @@
   .row input[type=text] { width: 160px; }
   button.go { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
   button.go:disabled { opacity: .6; cursor: wait; }
+  button.alt { background: none; color: var(--fg); border: 1px solid var(--accent); border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  button.alt:disabled { opacity: .6; cursor: wait; }
+  .upload { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  textarea.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
   #status { color: var(--muted); font-size: 14px; margin: 16px 0 8px; min-height: 1.5em; }
   .job { border-top: 1px solid var(--line); padding: 14px 0; }
   .job a { color: var(--fg); font-weight: 600; text-decoration: none; }
@@ -59,7 +63,12 @@
   </form>
 
   <form id="matchForm" hidden>
-    <textarea id="resume" placeholder="Paste your resume as plain text (education, skills, projects)..." required minlength="50"></textarea>
+    <div class="row upload">
+      <button class="alt" type="button" id="pickFile">Upload resume (PDF)</button>
+      <input type="file" id="file" accept=".pdf,.txt" hidden>
+      <span id="fileInfo" role="status">or drop the file below, or paste the text</span>
+    </div>
+    <textarea id="resume" aria-label="Resume text" placeholder="Your resume text appears here (education, skills, projects)..." required minlength="50"></textarea>
     <div class="row">
       <label><input type="checkbox" id="rerank" checked> explain matches with the LLM</label>
       <button class="go" type="submit">Find matches</button>
@@ -140,6 +149,11 @@ function renderJob(job, resumeSkills) {
   return card;
 }
 
+async function errorText(resp) {
+  const detail = (await resp.json().catch(() => ({}))).detail;
+  return (typeof detail === "string" ? detail : detail?.[0]?.msg) || resp.statusText;
+}
+
 async function run(form, request) {
   const button = form.querySelector("button.go");
   button.disabled = true;
@@ -148,7 +162,7 @@ async function run(form, request) {
   const t = performance.now();
   try {
     const resp = await request();
-    if (!resp.ok) throw new Error((await resp.json()).detail?.[0]?.msg || resp.statusText);
+    if (!resp.ok) throw new Error(await errorText(resp));
     const data = await resp.json();
     const secs = ((performance.now() - t) / 1000).toFixed(1);
     let msg = `${data.results.length} results in ${secs}s`;
@@ -161,6 +175,41 @@ async function run(form, request) {
     button.disabled = false;
   }
 }
+
+async function uploadResume(file) {
+  const pick = $("pickFile"), go = $("matchForm").querySelector("button.go");
+  if (!file || pick.disabled) return;
+  pick.disabled = go.disabled = true;
+  $("fileInfo").textContent = `Reading ${file.name}…`;
+  try {
+    const body = new FormData();
+    body.append("file", file);
+    const resp = await fetch("/api/resume", { method: "POST", body });
+    if (!resp.ok) throw new Error(await errorText(resp));
+    $("resume").value = (await resp.json()).text;
+    $("fileInfo").textContent = `Loaded ${file.name}. Check the text, then click Find matches.`;
+  } catch (e) {
+    $("fileInfo").textContent = e.message;
+  } finally {
+    pick.disabled = go.disabled = false;
+  }
+}
+
+$("pickFile").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => {
+  uploadResume(e.target.files[0]);
+  e.target.value = "";  // so picking the same file again still fires
+});
+
+const hasFile = (e) => e.dataTransfer.types.includes("Files");
+$("resume").addEventListener("dragover", (e) => {
+  if (hasFile(e)) { e.preventDefault(); $("resume").classList.add("drop"); }
+});
+$("resume").addEventListener("dragleave", () => $("resume").classList.remove("drop"));
+$("resume").addEventListener("drop", (e) => {
+  $("resume").classList.remove("drop");
+  if (hasFile(e)) { e.preventDefault(); uploadResume(e.dataTransfer.files[0]); }
+});
 
 $("searchForm").addEventListener("submit", (e) => {
   e.preventDefault();

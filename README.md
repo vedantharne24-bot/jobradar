@@ -1,7 +1,7 @@
 # jobradar
 
 Search and resume matching over real job postings, refreshed daily from companies' public
-job boards. You can search with a normal query, or paste a resume and get ranked jobs with a
+job boards. You can search with a normal query, or upload a resume (PDF) and get ranked jobs with a
 short reason for each match and the skills you're missing.
 
 Right now it indexes **~9,700 open jobs from 47 companies** (Greenhouse, Lever and Ashby
@@ -73,7 +73,8 @@ uv run python -m jobradar.cli match evals/profiles/backend_intern.txt --remote
 uv run python -m jobradar.cli stats
 ```
 
-API: `GET /api/search?q=...`, `POST /api/match`, `GET /api/jobs/{id}`, `GET /api/stats`.
+API: `GET /api/search?q=...`, `POST /api/resume` (PDF or TXT file to text),
+`POST /api/match`, `GET /api/jobs/{id}`, `GET /api/stats`.
 
 Tests: `uv run pytest` (unit tests, no database or model needed).
 
