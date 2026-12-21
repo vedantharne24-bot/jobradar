@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import get_settings
@@ -127,7 +127,13 @@ def api_stats(request: Request):
     return {**counts, **last}
 
 
-@app.get("/", include_in_schema=False)
-def index():
-    # no-cache = ask the server every time, so a new version of the page shows up straight away
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+class Page(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        # no-cache = ask the server every time, so a new version of the page shows up straight away
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+# last, because it matches every path the routes above don't
+app.mount("/", Page(directory=STATIC, html=True))

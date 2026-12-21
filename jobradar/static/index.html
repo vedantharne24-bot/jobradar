@@ -3,233 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>jobradar</title>
-<style>
-  :root { --fg: #1d1d1f; --muted: #6b6b70; --line: #e3e3e6; --bg: #fafafa; --accent: #0b6e4f; --warn: #a15c00; }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg: #ececee; --muted: #9a9aa0; --line: #2c2c30; --bg: #141416; --accent: #4cc39a; --warn: #e0a24a; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
-  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 22px; margin: 0; }
-  .sub { color: var(--muted); margin: 2px 0 20px; font-size: 14px; }
-  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
-  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: inherit; color: var(--muted); cursor: pointer; }
-  .tabs button.on { color: var(--fg); border-color: var(--accent); }
-  input[type=text], textarea, select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
-  input[type=text] { width: 100%; }
-  textarea { width: 100%; min-height: 180px; resize: vertical; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
-  .row label { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
-  .row input[type=text] { width: 160px; }
-  button.go { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
-  button.go:disabled { opacity: .6; cursor: wait; }
-  button.alt { background: none; color: var(--fg); border: 1px solid var(--accent); border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
-  button.alt:disabled { opacity: .6; cursor: wait; }
-  .upload { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
-  textarea.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
-  #status { color: var(--muted); font-size: 14px; margin: 16px 0 8px; min-height: 1.5em; }
-  .job { border-top: 1px solid var(--line); padding: 14px 0; }
-  .job a { color: var(--fg); font-weight: 600; text-decoration: none; }
-  .job a:hover { text-decoration: underline; }
-  .meta { color: var(--muted); font-size: 14px; }
-  .snippet { font-size: 14px; margin-top: 4px; color: var(--muted); }
-  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-  .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
-  .chip.have { border-color: var(--accent); color: var(--accent); }
-  .chip.miss { border-color: var(--warn); color: var(--warn); }
-  .why { margin-top: 6px; font-size: 14px; }
-  .score { font-weight: 600; color: var(--accent); margin-right: 6px; }
-  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
-  [hidden] { display: none !important; }
-</style>
+<title>jobradar: jobs that fit your resume</title>
+<meta name="description" content="Upload your resume and see which open tech jobs and internships fit it, and which skills you're missing.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
 </head>
 <body>
-<main>
-  <h1>jobradar</h1>
-  <p class="sub" id="stats">&nbsp;</p>
 
-  <div class="tabs">
-    <button class="on" data-tab="search">Search</button>
-    <button data-tab="match">Match my resume</button>
+<div class="band">
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">jobradar</a>
+    <p id="stats"></p>
+  </header>
+
+  <div class="wrap hero">
+    <div class="intro">
+      <h1>See which jobs fit your resume</h1>
+      <p>Upload it once. You get the closest open tech jobs, a reason for each match, and the skills you're missing.</p>
+    </div>
+
+    <main class="panel">
+      <div class="modes" role="group" aria-label="What do you want to do?">
+        <button type="button" data-mode="match" aria-pressed="true">Match my resume</button>
+        <button type="button" data-mode="search" aria-pressed="false">Search jobs</button>
+      </div>
+
+      <form id="form" novalidate>
+        <div id="matchFields">
+          <div class="drop" id="drop">
+            <button type="button" class="pick" id="pick">Choose your resume</button>
+            <input type="file" id="file" accept=".pdf,.txt" hidden>
+            <p id="fileInfo" role="status">PDF or TXT, up to 5 MB.</p>
+            <div class="chips" id="found"></div>
+          </div>
+          <details id="textBox">
+            <summary id="textLabel">Paste the text instead</summary>
+            <textarea id="resume" aria-label="Resume text" maxlength="20000" placeholder="Education, skills, projects…"></textarea>
+          </details>
+        </div>
+
+        <div id="searchFields" hidden>
+          <label class="field">Job, skill or company
+            <input type="search" id="q" maxlength="300" placeholder="backend python, data analyst…">
+          </label>
+        </div>
+
+        <fieldset class="level">
+          <legend>Level</legend>
+          <label><input type="radio" name="level" value="intern" checked><span>Internship</span></label>
+          <label><input type="radio" name="level" value="entry"><span>Entry level</span></label>
+          <label><input type="radio" name="level" value=""><span>Any level</span></label>
+        </fieldset>
+
+        <div class="where">
+          <label class="field">City or country
+            <input type="text" id="location" list="places" placeholder="Anywhere" autocomplete="off">
+          </label>
+          <datalist id="places">
+            <option value="India"><option value="Bengaluru"><option value="Hyderabad"><option value="Mumbai">
+            <option value="Pune"><option value="Gurugram"><option value="London"><option value="New York">
+          </datalist>
+          <label class="check"><input type="checkbox" id="remote"> Remote only</label>
+        </div>
+
+        <details class="more">
+          <summary>Search settings</summary>
+          <label class="field">Search method
+            <select id="method">
+              <option value="hybrid">Words and meaning (best)</option>
+              <option value="keyword">Words only</option>
+              <option value="vector">Meaning only</option>
+            </select>
+          </label>
+          <label class="check" id="reasonsRow"><input type="checkbox" id="reasons" checked> Score the top 10 with AI</label>
+        </details>
+
+        <button class="go" id="go" type="submit">Find my matches</button>
+        <p class="error" id="error" role="alert"></p>
+        <p class="note" id="privacy">Your resume isn't saved. You can leave out your phone number and address; they aren't needed.</p>
+      </form>
+    </main>
   </div>
+</div>
 
-  <form id="searchForm">
-    <input type="text" id="q" placeholder="e.g. backend intern python, llm engineer, data analyst sql" required minlength="2">
-    <div class="row">
-      <button class="go" type="submit">Search</button>
-    </div>
-  </form>
-
-  <form id="matchForm" hidden>
-    <div class="row upload">
-      <button class="alt" type="button" id="pickFile">Upload resume (PDF)</button>
-      <input type="file" id="file" accept=".pdf,.txt" hidden>
-      <span id="fileInfo" role="status">or drop the file below, or paste the text</span>
-    </div>
-    <textarea id="resume" aria-label="Resume text" placeholder="Your resume text appears here (education, skills, projects)..." required minlength="50"></textarea>
-    <div class="row">
-      <label><input type="checkbox" id="rerank" checked> explain matches with the LLM</label>
-      <button class="go" type="submit">Find matches</button>
-    </div>
-  </form>
-
-  <div class="row" id="filters">
-    <label><input type="checkbox" id="remote"> remote only</label>
-    <label>location <input type="text" id="location" placeholder="any"></label>
-    <label>level
-      <select id="level">
-        <option value="">any</option><option value="intern">intern</option>
-        <option value="entry">entry</option><option value="unspecified">unspecified</option>
-        <option value="senior">senior</option>
-      </select>
-    </label>
-    <label>retrieval
-      <select id="mode"><option>hybrid</option><option>keyword</option><option>vector</option></select>
-    </label>
+<section class="wrap results" id="results" aria-label="Results" hidden>
+  <div class="status" id="status" role="status">
+    <span class="sweep" id="sweep" hidden></span>
+    <h2 id="statusText"></h2>
+    <p id="statusNote"></p>
   </div>
+  <ol id="list"></ol>
+</section>
 
-  <div id="status"></div>
-  <div id="results"></div>
+<footer class="wrap">
+  <p>Jobs come from the companies' own public job boards, and every link opens the original posting.
+    Scores and reasons are written by AI and can be wrong, so read the job yourself before you decide.</p>
+  <p><a href="https://github.com/vedantharne24-bot/jobradar">How it works, on GitHub</a></p>
+</footer>
 
-  <footer>Jobs come from the companies' public Greenhouse, Lever and Ashby boards and link back to the original posting.
-    Match scores are an estimate from a language model, not a hiring prediction.</footer>
-</main>
-
-<script>
-const $ = (id) => document.getElementById(id);
-let tab = "search";
-
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
-  tab = b.dataset.tab;
-  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
-  $("searchForm").hidden = tab !== "search";
-  $("matchForm").hidden = tab !== "match";
-  $("results").replaceChildren();
-  $("status").textContent = "";
-}));
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v; else node.setAttribute(k, v);
-  }
-  // text only: job data comes from third-party sites, never put it in innerHTML
-  for (const c of children) node.append(c);
-  return node;
-}
-
-function filters() {
-  return { remote: $("remote").checked, location: $("location").value.trim() || null,
-           level: $("level").value || null, mode: $("mode").value };
-}
-
-function renderJob(job, resumeSkills) {
-  const where = [job.location, job.remote ? "remote" : ""].filter(Boolean).join(" · ");
-  const posted = job.posted_at ? new Date(job.posted_at).toLocaleDateString() : "";
-  const card = el("div", { class: "job" },
-    el("a", { href: job.url, target: "_blank", rel: "noopener noreferrer" }, job.title),
-    el("div", { class: "meta" }, [job.company, where, job.level, posted].filter(Boolean).join(" · ")));
-
-  if (job.match) {
-    const why = el("div", { class: "why" }, el("span", { class: "score" }, String(job.match.score)), job.match.reason);
-    card.append(why);
-    const chips = el("div", { class: "chips" });
-    job.match.matched_skills.forEach((s) => chips.append(el("span", { class: "chip have" }, s)));
-    job.match.missing_skills.forEach((s) => chips.append(el("span", { class: "chip miss" }, "missing: " + s)));
-    card.append(chips);
-  } else {
-    card.append(el("div", { class: "snippet" }, job.snippet + "…"));
-    const have = new Set(resumeSkills || []);
-    const chips = el("div", { class: "chips" });
-    job.skills.slice(0, 10).forEach((s) => chips.append(el("span", { class: have.has(s) ? "chip have" : "chip" }, s)));
-    card.append(chips);
-  }
-  return card;
-}
-
-async function errorText(resp) {
-  const detail = (await resp.json().catch(() => ({}))).detail;
-  return (typeof detail === "string" ? detail : detail?.[0]?.msg) || resp.statusText;
-}
-
-async function run(form, request) {
-  const button = form.querySelector("button.go");
-  button.disabled = true;
-  $("results").replaceChildren();
-  $("status").textContent = tab === "match" && $("rerank").checked ? "Matching… (the LLM step can take a little while)" : "Searching…";
-  const t = performance.now();
-  try {
-    const resp = await request();
-    if (!resp.ok) throw new Error(await errorText(resp));
-    const data = await resp.json();
-    const secs = ((performance.now() - t) / 1000).toFixed(1);
-    let msg = `${data.results.length} results in ${secs}s`;
-    if (data.resume_skills) msg += ` · skills found in your resume: ${data.resume_skills.join(", ") || "none"}`;
-    $("status").textContent = msg;
-    data.results.forEach((j) => $("results").append(renderJob(j, data.resume_skills)));
-  } catch (e) {
-    $("status").textContent = "Something went wrong: " + e.message;
-  } finally {
-    button.disabled = false;
-  }
-}
-
-async function uploadResume(file) {
-  const pick = $("pickFile"), go = $("matchForm").querySelector("button.go");
-  if (!file || pick.disabled) return;
-  pick.disabled = go.disabled = true;
-  $("fileInfo").textContent = `Reading ${file.name}…`;
-  try {
-    const body = new FormData();
-    body.append("file", file);
-    const resp = await fetch("/api/resume", { method: "POST", body });
-    if (!resp.ok) throw new Error(await errorText(resp));
-    $("resume").value = (await resp.json()).text;
-    $("fileInfo").textContent = `Loaded ${file.name}. Check the text, then click Find matches.`;
-  } catch (e) {
-    $("fileInfo").textContent = e.message;
-  } finally {
-    pick.disabled = go.disabled = false;
-  }
-}
-
-$("pickFile").addEventListener("click", () => $("file").click());
-$("file").addEventListener("change", (e) => {
-  uploadResume(e.target.files[0]);
-  e.target.value = "";  // so picking the same file again still fires
-});
-
-const hasFile = (e) => e.dataTransfer.types.includes("Files");
-$("resume").addEventListener("dragover", (e) => {
-  if (hasFile(e)) { e.preventDefault(); $("resume").classList.add("drop"); }
-});
-$("resume").addEventListener("dragleave", () => $("resume").classList.remove("drop"));
-$("resume").addEventListener("drop", (e) => {
-  $("resume").classList.remove("drop");
-  if (hasFile(e)) { e.preventDefault(); uploadResume(e.dataTransfer.files[0]); }
-});
-
-$("searchForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const f = filters();
-  const params = new URLSearchParams({ q: $("q").value, mode: f.mode, remote: f.remote });
-  if (f.location) params.set("location", f.location);
-  if (f.level) params.set("level", f.level);
-  run(e.target, () => fetch("/api/search?" + params));
-});
-
-$("matchForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const body = { resume: $("resume").value, rerank: $("rerank").checked, ...filters() };
-  run(e.target, () => fetch("/api/match", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
-});
-
-fetch("/api/stats").then((r) => r.json()).then((s) => {
-  const when = s.last_refresh ? new Date(s.last_refresh).toLocaleString() : "never";
-  $("stats").textContent = `${s.open_jobs.toLocaleString()} open jobs from ${s.companies} companies (${s.internships} internships) · refreshed ${when}`;
-}).catch(() => {});
-</script>
 </body>
 </html>
