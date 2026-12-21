@@ -4,7 +4,7 @@ Search and resume matching over real job postings, refreshed daily from companie
 job boards. You can search with a normal query, or upload a resume (PDF) and get ranked jobs with a
 short reason for each match and the skills you're missing.
 
-Right now it indexes **~9,700 open jobs from 47 companies** (Greenhouse, Lever and Ashby
+Right now it indexes **~14,800 open jobs from 124 companies** (Greenhouse, Lever and Ashby
 boards, listed in [`boards.toml`](boards.toml)). None of the sources need an API key.
 
 ## How it works
@@ -61,7 +61,7 @@ cp .env.example .env
 docker compose up -d db                     # postgres 17 + pgvector on port 5442
 uv sync
 uv run python -m jobradar.cli init-db
-uv run python -m jobradar.cli refresh       # ingest all boards + embed (~5 min on a laptop GPU)
+uv run python -m jobradar.cli refresh       # ingest all boards + embed (~10 min on a laptop GPU)
 uv run uvicorn jobradar.api:app --port 8010 # http://127.0.0.1:8010
 ```
 
