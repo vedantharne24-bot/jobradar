@@ -7,6 +7,16 @@ import psycopg
 RRF_K = 60
 CANDIDATES = 50  # how many results each retriever contributes before fusion
 
+# Companies write the same place in different ways: "Bengaluru", "Bangalore, Karnataka", "Pune".
+# Two out of three jobs in India don't mention the country at all.
+BENGALURU = "bengaluru|bangalore"
+GURUGRAM = "gurugram|gurgaon"
+INDIA = (f"india|{BENGALURU}|{GURUGRAM}|mumbai|pune|hyderabad|chennai|delhi|noida|kolkata|ahmedabad|jaipur"
+         "|kochi|chandigarh|coimbatore|indore|karnataka|maharashtra|telangana|tamil nadu|haryana"
+         "|uttar pradesh|gujarat|rajasthan|kerala|west bengal|madhya pradesh|andhra pradesh")
+PLACES = {"india": INDIA, "bengaluru": BENGALURU, "bangalore": BENGALURU,
+          "gurugram": GURUGRAM, "gurgaon": GURUGRAM}
+
 
 @dataclass
 class Filters:
@@ -17,13 +27,22 @@ class Filters:
     max_age_days: int | None = None
 
 
+def _location(text: str) -> tuple[str, str]:
+    """SQL condition and its parameter for what someone typed in the location box."""
+    text = text.strip()
+    if names := PLACES.get(text.lower()):
+        return "location ~* %s", rf"\m({names})\M"  # whole words, or "india" would also find Indianapolis
+    return "location ilike %s", f"%{text}%"
+
+
 def _where(f: Filters) -> tuple[str, list]:
     clauses, params = ["closed_at is null"], []
     if f.remote:
         clauses.append("remote")
     if f.location:
-        clauses.append("location ilike %s")
-        params.append(f"%{f.location}%")
+        clause, param = _location(f.location)
+        clauses.append(clause)
+        params.append(param)
     if f.level:
         clauses.append("level = %s")
         params.append(f.level)

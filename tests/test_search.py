@@ -1,3 +1,7 @@
+import re
+
+import pytest
+
 from jobradar.search import Filters, _where, resume_keyword_query, rrf
 
 
@@ -20,10 +24,25 @@ def test_rrf_empty():
 
 
 def test_where_builds_params_in_order():
-    sql, params = _where(Filters(remote=True, location="Bengaluru", level="intern"))
+    sql, params = _where(Filters(remote=True, location="London", level="intern"))
     assert "remote" in sql
     assert sql.count("%s") == len(params) == 2
-    assert params == ["%Bengaluru%", "intern"]
+    assert params == ["%London%", "intern"]
+
+
+@pytest.mark.parametrize("typed, written", [
+    ("India", "Noida, Uttar Pradesh"), ("india ", "Remote, India"), ("India", "Bangalore, Karnataka"),
+    ("Bangalore", "Bengaluru"), ("bengaluru", "Bangalore - Remote"), ("Gurgaon", "Gurugram"),
+])
+def test_location_finds_other_spellings(typed, written):
+    _, [pattern] = _where(Filters(location=typed))
+    # postgres writes word boundaries as \m and \M, python as \b
+    assert re.search(re.sub(r"\\[mM]", r"\\b", pattern), written, re.I)
+
+
+def test_india_does_not_find_indiana():
+    _, [pattern] = _where(Filters(location="India"))
+    assert not re.search(re.sub(r"\\[mM]", r"\\b", pattern), "Indianapolis, Indiana", re.I)
 
 
 def test_resume_keyword_query():
