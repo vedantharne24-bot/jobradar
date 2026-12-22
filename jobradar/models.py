@@ -20,6 +20,7 @@ class JobPosting(BaseModel):
 
 class MatchReason(BaseModel):
     job_id: int
+    same_field: bool = True  # is it the kind of work the candidate does? asked before the score
     score: int = Field(ge=0, le=100)
     matched_skills: list[str] = []
     missing_skills: list[str] = []

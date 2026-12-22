@@ -3,19 +3,23 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+import httpx
 from pydantic import ValidationError
 
 from .config import Settings, get_settings
 from .llm import LLM
 from .models import MatchReason, RerankResponse
 from .skills import extract_skills
-from .text import norm
+from .text import about_role, norm
 
 log = logging.getLogger(__name__)
 
 SYSTEM = """You compare one candidate's resume with a few job postings and judge the fit.
 Rules:
-- score is 0-100. 80+ means a strong fit, 50-79 partial, under 50 weak.
+- same_field: is it the same broad profession, going by the job's title and duties? Every engineering job
+  (backend, frontend, data, AI, security, IT) is the same field for a software student, whatever the product
+  is about. Recruiting, sales, operations, accounting, legal and art jobs are not, even at a tech company.
+- score is 0-100. 80+ means a strong fit, 50-79 partial, under 50 weak. Under 30 if same_field is false.
   Consider skills, seniority (a student should not get senior roles scored high) and location.
 - matched_skills: only skills that are in the resume AND asked for by the job.
 - missing_skills: up to 5 of the most important things the job asks for that the resume does not show.
@@ -24,13 +28,14 @@ Rules:
 Reply with JSON only."""
 
 FORMAT = (
-    '{"results": [{"job_id": <int>, "score": <0-100>, "matched_skills": [<str>], '
+    '{"results": [{"job_id": <int>, "same_field": <true|false>, "score": <0-100>, "matched_skills": [<str>], '
     '"missing_skills": [<str>], "reason": <str>}]}'
 )
 
 RESUME_CHARS = 3000
 JOB_CHARS = 600
 MAX_MISSING = 5  # a list of 15 "missing" skills isn't useful to anyone
+OTHER_FIELD_MAX = 30  # highest score for a job in another profession
 
 
 def build_prompt(resume: str, jobs: list[dict]) -> str:
@@ -42,7 +47,7 @@ def build_prompt(resume: str, jobs: list[dict]) -> str:
             f"company: {j['company']}\n"
             f"location: {j['location'] or 'n/a'}{' (remote)' if j['remote'] else ''}\n"
             f"skills: {', '.join(j['skills']) or 'n/a'}\n"
-            f"description: {j['description'][:JOB_CHARS]}"
+            f"description: {about_role(j['description'])[:JOB_CHARS]}"
         )
     jobs_block = "\n\n---\n\n".join(cards)
     return f"RESUME:\n{resume[:RESUME_CHARS]}\n\nJOBS:\n{jobs_block}\n\nFormat: {FORMAT}"
@@ -74,6 +79,8 @@ def parse_response(text: str, allowed_ids: set[int], resume: str) -> list[MatchR
             log.info("dropping result for unknown/duplicate job_id %s", r.job_id)
             continue
         seen.add(r.job_id)
+        if not r.same_field:
+            r.score = min(r.score, OTHER_FIELD_MAX)
         # the model sometimes "matches" a skill the candidate never mentioned, or calls a skill
         # missing when it's right there in the resume - check both against the actual text
         r.matched_skills = [s for s in r.matched_skills if _in_resume(s, resume_skills, resume_norm)]
@@ -95,7 +102,11 @@ class Reranker:
         ]
         allowed = {j["id"] for j in jobs}
         for attempt in range(2):
-            reply = self.llm.chat(messages)
+            try:
+                reply = self.llm.chat(messages)
+            except httpx.HTTPError as e:  # down, too slow, or the daily quota is used up
+                log.warning("no reply from the LLM: %s", str(e)[:200])
+                return []
             try:
                 return parse_response(reply, allowed, resume)
             except (ValidationError, ValueError, json.JSONDecodeError) as e:

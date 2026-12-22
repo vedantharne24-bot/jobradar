@@ -1,5 +1,7 @@
+import pytest
+
 from jobradar.skills import extract_skills
-from jobradar.text import detect_level, fingerprint, html_to_text
+from jobradar.text import about_role, detect_level, fingerprint, html_to_text
 
 
 def test_html_to_text_handles_double_escaped_greenhouse_content():
@@ -53,3 +55,17 @@ def test_skills_avoid_common_english():
 def test_skills_llm_terms():
     skills = extract_skills("Build RAG pipelines with LLMs, embeddings and pgvector")
     assert {"RAG", "LLMs", "Embeddings", "Vector Databases"} <= set(skills)
+
+
+@pytest.mark.parametrize("start", [
+    "About the Role:", "What You\u2019ll Do", "**Responsibilities**", "The Opportunity",
+    "As a Backend Engineer, you will ship things",
+])
+def test_about_role_skips_the_company_intro(start):
+    assert about_role(f"About Acme\n\nAcme is an AI platform.\n\n{start}\n- Close the books") == (
+        f"{start}\n- Close the books")
+
+
+def test_about_role_keeps_text_without_a_heading():
+    text = "We need someone who knows what you will do matters."
+    assert about_role(text) == text

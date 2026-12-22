@@ -40,6 +40,36 @@ def html_to_text(raw: str) -> str:
     return text.strip()
 
 
+# headings and phrases that start the part about the job itself
+_ROLE_START = re.compile(
+    r"""^[^\w\n]{0,6}(?:
+        about\ (?:the|this)\ (?:role|job|position|opportunity|internship)
+      | the\ (?:role|opportunity|position|job)\b
+      | (?:job|role|position)\ (?:description|summary|overview|purpose)
+      | (?:key\ |your\ |main\ |core\ )?responsibilities
+      | what\ you['\u2019]?(?:ll|\ will)
+      | what\ (?:will\ )?you\ (?:will\ )?do
+      | in\ this\ role
+      | as\ an?\ .{3,60},\ you
+      | (?:basic\ |minimum\ |preferred\ )?(?:qualifications|requirements)
+      | (?:what|who)\ we['\u2019]re\ looking\ for
+      | who\ you\ are
+    )""",
+    re.I | re.M | re.X,
+)
+
+
+def about_role(description: str) -> str:
+    """The description from where it starts talking about the job.
+
+    More than half of the postings open with a few paragraphs about the company. Whoever only
+    reads the start (the LLM, the embedding model) then sees "a leading AI platform" and not
+    that the job is in accounting.
+    """
+    m = _ROLE_START.search(description)
+    return description[m.start():] if m else description
+
+
 def norm(s: str) -> str:
     """lowercase, keep letters/digits and + # (c++, c#), collapse spaces"""
     s = re.sub(r"[^a-z0-9+#]+", " ", s.lower())

@@ -1,5 +1,6 @@
 import json
 
+import httpx
 import pytest
 
 from jobradar.rerank import Reranker, order_by_rerank, parse_response
@@ -88,3 +89,19 @@ def test_order_by_rerank_puts_unscored_last():
                           {"job_id": 1, "score": 40, "reason": "b"}])])
     reasons = Reranker(llm=llm).rerank(RESUME, jobs)
     assert [j["id"] for j in order_by_rerank(jobs, reasons)] == [2, 1, 3]
+
+
+def test_job_in_another_profession_cannot_score_high():
+    text = reply([{"job_id": 1, "same_field": False, "score": 85, "reason": "likes AI"},
+                  {"job_id": 2, "same_field": True, "score": 85, "reason": "fits"}])
+    assert [r.score for r in parse_response(text, {1, 2}, RESUME)] == [30, 85]
+
+
+def test_llm_that_is_down_or_out_of_quota_gives_no_scores():
+    class Down:
+        def chat(self, messages):
+            raise httpx.ConnectError("no route")
+
+    jobs = [{"id": 1, "title": "x", "level": "intern", "company": "c", "location": "", "remote": False,
+             "skills": [], "description": "d"}]
+    assert Reranker(llm=Down()).rerank(RESUME, jobs) == {}
