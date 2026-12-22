@@ -8,6 +8,7 @@ from .config import get_settings
 from .db import connect, init_db
 from .embed import Embedder, embed_pending
 from .ingest import ingest_all, load_boards
+from .llm import LLM
 from .matching import match_resume, search
 from .rerank import Reranker
 from .search import Filters
@@ -30,6 +31,30 @@ def _print_job(i, job, reason=None):
 def cmd_init_db(args):
     init_db()
     print("schema ready")
+
+
+def cmd_check(args):
+    """Can we reach the database and both models? Finds a wrong key before 10 minutes of downloading."""
+    def database():
+        with connect() as conn:
+            return f"{conn.execute('select count(*) as n from jobs').fetchone()['n']} jobs"
+
+    def embeddings():
+        vectors = Embedder().embed_documents(["python developer"] * 32, tries=1)  # as many as in a real run
+        return f"{len(vectors)} texts, {len(vectors[0])} numbers each"
+
+    def ai_scores():
+        return LLM().chat([{"role": "user", "content": 'Reply with this JSON: {"ok": true}'}])[:80]
+
+    failed = 0
+    for test in (database, embeddings, ai_scores):
+        t = time.perf_counter()
+        try:
+            print(f"ok      {test.__name__}: {test()} ({time.perf_counter() - t:.1f}s)")
+        except Exception as e:
+            failed += 1
+            print(f"FAILED  {test.__name__}: {type(e).__name__}: {e}")
+    raise SystemExit(failed)
 
 
 def cmd_ingest(args):
@@ -115,6 +140,7 @@ def main():
     sub = parser.add_subparsers(required=True)
 
     sub.add_parser("init-db").set_defaults(func=cmd_init_db)
+    sub.add_parser("check", help="test the database and both models").set_defaults(func=cmd_check)
 
     p = sub.add_parser("ingest", help="pull jobs from the boards in boards.toml")
     p.add_argument("--source", choices=["greenhouse", "lever", "ashby"])

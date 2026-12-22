@@ -6,6 +6,7 @@ import numpy as np
 import psycopg
 
 from .config import Settings, get_settings
+from .llm import raise_for_status
 from .text import about_role
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ class Embedder:
         if self.s.embed_send_dim:
             body["dimensions"] = self.s.embed_dim
         resp = self.client.post("/embeddings", json=body)
-        resp.raise_for_status()
+        raise_for_status(resp)
         data = sorted(resp.json()["data"], key=lambda d: d["index"])
         vectors = [np.asarray(d["embedding"], dtype=np.float32) for d in data]
         if vectors and len(vectors[0]) != self.s.embed_dim:

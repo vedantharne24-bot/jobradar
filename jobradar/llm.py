@@ -5,6 +5,14 @@ from .config import Settings, get_settings
 MAX_TOKENS = 2000  # a batch of 5 scored jobs is about 600. stops a reply that never ends
 
 
+def raise_for_status(resp: httpx.Response) -> None:
+    """Like resp.raise_for_status(), but with the reason the provider gave."""
+    if resp.is_error:
+        reason = " ".join(resp.text[:300].split())
+        raise httpx.HTTPStatusError(f"{resp.status_code} from {resp.url.host}: {reason}",
+                                    request=resp.request, response=resp)
+
+
 class LLM:
     """Minimal client for any OpenAI-compatible /chat/completions endpoint."""
 
@@ -24,5 +32,5 @@ class LLM:
         if self.s.llm_reasoning_effort:
             body["reasoning_effort"] = self.s.llm_reasoning_effort
         resp = self.client.post("/chat/completions", json=body)
-        resp.raise_for_status()
+        raise_for_status(resp)
         return resp.json()["choices"][0]["message"].get("content") or ""

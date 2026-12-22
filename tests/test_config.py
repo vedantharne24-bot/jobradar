@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 
 from jobradar.config import Settings
 from jobradar.embed import Embedder
@@ -47,3 +48,11 @@ def test_requests_that_cloudflare_gets():
     assert chat["chat_template_kwargs"] == {"enable_thinking": False} and "reasoning_effort" not in chat
     assert embed_path == "/client/v4/accounts/acc/ai/v1/embeddings"
     assert embed["input"] == ["task: search result | query: python"]
+
+
+def test_errors_say_why():
+    answer = httpx.Response(401, json={"errors": [{"message": "Invalid API Token"}]})
+    llm = LLM(make())
+    llm.client = httpx.Client(base_url="https://ai.test", transport=httpx.MockTransport(lambda r: answer))
+    with pytest.raises(httpx.HTTPStatusError, match="401 from ai.test: .*Invalid API Token"):
+        llm.chat([])

@@ -27,6 +27,11 @@ jobs:
             echo "::notice::the secrets aren't set, so there is nothing to refresh"
             exit 0
           fi
+          set -o pipefail  # so the check's result isn't hidden by tee
           uv run --no-dev python -m jobradar.cli init-db
+          if ! uv run --no-dev python -m jobradar.cli check | tee check.txt; then
+            grep FAILED check.txt | sed 's/^/::error::/'
+            exit 1
+          fi
           uv run --no-dev python -m jobradar.cli refresh
           uv run --no-dev python -m jobradar.cli stats
