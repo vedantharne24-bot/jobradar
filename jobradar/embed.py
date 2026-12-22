@@ -27,12 +27,16 @@ class Embedder:
         )
 
     def _embed(self, texts: list[str]) -> list[np.ndarray]:
-        body = {"model": self.s.embed_model, "input": texts}
+        body = {"input": texts}
+        if self.s.embed_path == "/embeddings":  # any other path already names the model
+            body["model"] = self.s.embed_model
         if self.s.embed_send_dim:
             body["dimensions"] = self.s.embed_dim
-        resp = self.client.post("/embeddings", json=body)
+        resp = self.client.post(self.s.embed_path, json=body)
         raise_for_status(resp)
-        data = sorted(resp.json()["data"], key=lambda d: d["index"])
+        reply = resp.json()
+        reply = reply.get("result") or reply  # cloudflare puts the answer in "result"
+        data = sorted(reply["data"], key=lambda d: d["index"])
         vectors = [np.asarray(d["embedding"], dtype=np.float32) for d in data]
         if vectors and len(vectors[0]) != self.s.embed_dim:
             raise ValueError(

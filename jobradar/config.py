@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # talks to Ollama locally and to a hosted provider when deployed.
     embed_base_url: str = "http://localhost:11434/v1"
     embed_api_key: str = "ollama"
+    embed_path: str = "/embeddings"
     embed_model: str = "nomic-embed-text"
     embed_dim: int = 768
     # some models (gemini-embedding-001) default to more dims than an hnsw index allows
@@ -60,8 +61,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def use_cloudflare(self):
         if self.cloudflare_account_id and self.cloudflare_api_token:
-            url = f"https://api.cloudflare.com/client/v4/accounts/{self.cloudflare_account_id}/ai/v1"
-            values = {**CLOUDFLARE, "embed_base_url": url, "llm_base_url": url,
+            url = f"https://api.cloudflare.com/client/v4/accounts/{self.cloudflare_account_id}/ai"
+            # /v1/embeddings renames "input" to "text", which this model rejects. its own address works
+            values = {**CLOUDFLARE, "llm_base_url": f"{url}/v1", "embed_base_url": f"{url}/run",
+                      "embed_path": f"/{CLOUDFLARE['embed_model']}",
                       "embed_api_key": self.cloudflare_api_token, "llm_api_key": self.cloudflare_api_token}
             for name, value in values.items():
                 if name not in self.model_fields_set:  # settings given by hand win
