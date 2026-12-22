@@ -8,6 +8,7 @@ client = TestClient(app)  # no "with": the page needs neither the database nor a
 
 @pytest.mark.parametrize("path, kind", [
     ("/", "text/html"), ("/style.css", "text/css"), ("/app.js", "javascript"), ("/favicon.svg", "image/svg"),
+    ("/share.jpg", "image/jpeg"),
 ])
 def test_page_files_are_served_and_revalidated(path, kind):
     resp = client.get(path)
