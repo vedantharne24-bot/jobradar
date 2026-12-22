@@ -8,17 +8,20 @@ from psycopg_pool import ConnectionPool
 from .config import get_settings
 
 SCHEMA = Path(__file__).with_name("schema.sql")
+CONNECT = {"prepare_threshold": None}  # prepared statements don't survive a connection pooler like Neon's
+
+
+def schema_sql() -> str:
+    return SCHEMA.read_text(encoding="utf-8").replace("{dim}", str(get_settings().embed_dim))
 
 
 def init_db(url: str | None = None) -> None:
-    settings = get_settings()
-    sql = SCHEMA.read_text().replace("{dim}", str(settings.embed_dim))
-    with psycopg.connect(url or settings.database_url, autocommit=True) as conn:
-        conn.execute(sql)
+    with psycopg.connect(url or get_settings().database_url, autocommit=True) as conn:
+        conn.execute(schema_sql())
 
 
 def connect(url: str | None = None) -> psycopg.Connection:
-    conn = psycopg.connect(url or get_settings().database_url, row_factory=dict_row)
+    conn = psycopg.connect(url or get_settings().database_url, row_factory=dict_row, **CONNECT)
     register_vector(conn)
     return conn
 
@@ -34,5 +37,8 @@ def make_pool(url: str | None = None) -> ConnectionPool:
         min_size=1,
         max_size=5,
         configure=_configure,
+        # hosted databases go to sleep and drop idle connections, so test one before using it
+        check=ConnectionPool.check_connection,
+        kwargs=CONNECT,
         open=True,
     )

@@ -19,7 +19,7 @@ create table if not exists jobs (
     content_hash  text not null,
     posted_at     timestamptz,
     first_seen_at timestamptz not null default now(),
-    last_seen_at  timestamptz not null default now(),
+    updated_at    timestamptz not null default now(),
     closed_at     timestamptz,
     embedding     vector({dim}),
     embedded_hash text,
@@ -31,6 +31,15 @@ create table if not exists jobs (
     ) stored,
     unique (source, source_id)
 );
+
+-- this column used to be last_seen_at and was written for every job on every run
+do $$ begin
+    if exists (select 1 from information_schema.columns
+               where table_schema = current_schema() and table_name = 'jobs'
+                 and column_name = 'last_seen_at') then
+        alter table jobs rename column last_seen_at to updated_at;
+    end if;
+end $$;
 
 create index if not exists jobs_tsv_idx on jobs using gin (tsv);
 create index if not exists jobs_embedding_idx on jobs using hnsw (embedding vector_cosine_ops);
@@ -49,4 +58,13 @@ create table if not exists ingest_runs (
     closed      int not null default 0,
     duplicates  int not null default 0,
     error       text
+);
+
+-- how the site is used, see usage.py
+create table if not exists usage (
+    day     date not null default current_date,
+    visitor text not null,
+    kind    text not null,
+    n       int  not null default 1,
+    primary key (day, visitor, kind)
 );
