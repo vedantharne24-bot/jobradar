@@ -1,10 +1,12 @@
 # jobradar
 
+**Try it: [jobradar-rose-two.vercel.app](https://jobradar-rose-two.vercel.app)**
+
 Search and resume matching over real job postings, refreshed daily from companies' public
 job boards. You can search with a normal query, or upload a resume (PDF) and get ranked jobs with a
 short reason for each match and the skills you're missing.
 
-Right now it indexes **~14,800 open jobs from 124 companies** (Greenhouse, Lever and Ashby
+Right now it indexes **~14,700 open jobs from 123 companies** (Greenhouse, Lever and Ashby
 boards, listed in [`boards.toml`](boards.toml)). None of the sources need an API key.
 
 ## How it works
@@ -113,8 +115,8 @@ with re-ranking). See [`evals/README.md`](evals/README.md).
   are left out on purpose because they match normal English.
 - **Level detection** is a regex on the title, so "Software Engineer" with no level word ends
   up as `unspecified`.
-- **Speed.** Matching with re-ranking takes ~30 s on an RTX 4060 laptop with `qwen3:8b`. Search
-  without the LLM takes well under a second once warm.
+- **Speed.** On the live site the jobs come in about a second and the AI scores after about 11. With
+  `qwen3:8b` on an RTX 4060 laptop the scores take 40 s.
 
 ## Deploying
 
