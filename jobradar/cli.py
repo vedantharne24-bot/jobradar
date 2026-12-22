@@ -3,6 +3,7 @@ import logging
 import time
 from pathlib import Path
 
+from . import usage
 from .config import get_settings
 from .db import connect, init_db
 from .embed import Embedder, embed_pending
@@ -38,7 +39,7 @@ def cmd_ingest(args):
     if args.board:
         boards = [b for b in boards if b[1] == args.board]
     with connect() as conn:
-        total = ingest_all(conn, boards)
+        total = ingest_all(conn, boards, rebuild=args.rebuild)
     print(f"boards: {len(boards)}  {total}")
 
 
@@ -47,6 +48,15 @@ def cmd_embed(args):
     with connect() as conn:
         n = embed_pending(conn, Embedder(), batch_size=args.batch, limit=args.limit)
     print(f"embedded {n} jobs in {time.perf_counter() - t:.1f}s")
+
+
+def cmd_usage(args):
+    with connect() as conn:
+        rows, total = usage.per_day(conn, args.days), usage.people(conn)
+    print(f"{'day':<12}{'people':>7}" + "".join(f"{k:>8}" for k in usage.KINDS))
+    for r in rows:
+        print(f"{r['day']!s:<12}{r['people']:>7}" + "".join(f"{r[k]:>8}" for k in usage.KINDS))
+    print(f"different people since the start: {total}")
 
 
 def cmd_refresh(args):
@@ -109,6 +119,8 @@ def main():
     p = sub.add_parser("ingest", help="pull jobs from the boards in boards.toml")
     p.add_argument("--source", choices=["greenhouse", "lever", "ashby"])
     p.add_argument("--board")
+    p.add_argument("--rebuild", action="store_true",
+                   help="also rewrite unchanged jobs, after changing skills.py or the level rules")
     p.set_defaults(func=cmd_ingest)
 
     p = sub.add_parser("embed", help="embed new or changed jobs")
@@ -137,6 +149,10 @@ def main():
     p.set_defaults(func=cmd_match)
 
     sub.add_parser("stats").set_defaults(func=cmd_stats)
+
+    p = sub.add_parser("usage", help="how many people used the site, per day")
+    p.add_argument("--days", type=int, default=30)
+    p.set_defaults(func=cmd_usage)
 
     args = parser.parse_args()
     args.func(args)

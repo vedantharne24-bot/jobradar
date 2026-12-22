@@ -24,12 +24,14 @@ The same role is sometimes listed on more than one board, so every job gets a fi
 (company + title + first part of the location, normalised) and later copies are skipped.
 A job that disappears from its board on the next run gets `closed_at` set instead of being
 deleted. If a board fails or returns zero jobs, nothing on it is closed: an empty response is
-more likely a broken API than every job closing at once.
+more likely a broken API than every job closing at once. Jobs that didn't change since the last
+run aren't written again, which is most of them.
 
-**Index.** Embeddings use `nomic-embed-text` (768 dims) on title, company, location, skills
-and the first 1,500 characters of the description. The start of a posting is usually the role and
-requirements, and the tail is benefits and legal text. A content hash means a daily refresh
-only re-embeds jobs that actually changed.
+**Index.** Embeddings (768 dims) are made from the title, company, location, skills and 1,500
+characters of the description, counted from where it starts talking about the job. More than half of
+the postings open with a long company intro, so taking the first 1,500 characters often missed the
+role. Each vector remembers which model and which text it was made from, so a daily refresh only
+embeds jobs that changed, and switching the model re-embeds everything by itself.
 
 **Retrieval.** Keyword search and vector search each return their top 50, and the two lists
 are merged with reciprocal rank fusion (k = 60). RRF only looks at ranks, so there's no need
@@ -41,15 +43,23 @@ For a resume, skills are pulled out with a dictionary (see [`skills.py`](jobrada
 turned into an OR query for the keyword side. The whole resume is embedded for the vector side.
 
 **Re-ranking.** The top 10 go to an LLM in batches of 5. The reply has to validate against a
-pydantic schema (`job_id`, `score` 0-100, `matched_skills`, `missing_skills`, `reason`). If it
+pydantic schema (`job_id`, `same_field`, `score` 0-100, `matched_skills`, `missing_skills`, `reason`). If it
 doesn't, the validation error is sent back once and the model gets a second try. After that:
 
 - results for job ids that weren't in the batch are dropped (the model does invent them)
 - a "matched" skill has to actually be in the resume, and a "missing" one can't be
-- if a batch fails twice, those jobs keep their retrieval order instead of failing the request
+- a job in another profession (`same_field: false`) can't score above 30. Before this, a recruiting job
+  at an AI company could get 85 for a software student
+- if a batch fails twice, or the LLM is down, those jobs keep their retrieval order instead of failing
+  the request
 
 The LLM and embedding clients use the OpenAI-compatible API, so the same code runs against a
-local Ollama or a hosted provider (Groq, Gemini, ...) by changing env vars.
+local Ollama, Cloudflare Workers AI or another hosted provider by changing env vars.
+
+**Privacy.** Resumes aren't stored. Emails, links and phone numbers are removed before the text goes to
+a model. To count visitors, the page makes up a random id and keeps it in the browser; the
+database only has that id, the day and how often it searched, matched or opened a job
+([`usage.py`](jobradar/usage.py)). `jobradar.cli usage` prints it per day.
 
 ## Running it locally
 
@@ -76,7 +86,8 @@ uv run python -m jobradar.cli stats
 API: `GET /api/search?q=...`, `POST /api/resume` (PDF or TXT file to text),
 `POST /api/match`, `GET /api/jobs/{id}`, `GET /api/stats`.
 
-Tests: `uv run pytest` (unit tests, no database or model needed).
+Tests: `uv run pytest`. No model needed. The tests that save jobs use the local database, in a schema of
+their own, and are skipped when it isn't running.
 
 ## Evaluation
 
@@ -107,10 +118,19 @@ with re-ranking). See [`evals/README.md`](evals/README.md).
 
 ## Deploying
 
-- Database: any Postgres with pgvector (Neon and Supabase free tiers both have it).
-- App: the `Dockerfile` runs on Render / Railway / Fly; set the env vars from `.env.example`.
-- Refresh: [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) runs
-  `jobradar.cli refresh` daily once the repo secrets are set and `REFRESH_ENABLED=true`.
-- The embedding model has to be the same for indexing and queries. Hosted embedding models
-  often have more than 2,000 dims, which pgvector's HNSW index doesn't support. Set `EMBED_DIM`
-  and `EMBED_SEND_DIM=true` for models that can return fewer.
+Runs on free plans: the page and API on [Vercel](https://vercel.com), Postgres on
+[Neon](https://neon.com) and both models on [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/).
+
+1. Neon: create a project (Postgres 17, region AWS US East 1, close to Vercel's default) and copy the
+   connection string.
+2. Cloudflare: copy the account id and create an API token with the Workers AI permission.
+3. GitHub: add `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as repository secrets and run
+   the [refresh](.github/workflows/refresh.yml) workflow once. It creates the tables, collects the jobs and
+   embeds them, and then repeats every morning.
+4. Vercel: import the repository and add the same three values as environment variables.
+
+With the Cloudflare values set, AI scores are limited to 10 per visitor and 120 per day, because the
+free plan has a daily quota. After that the jobs still come, without scores.
+
+The [`Dockerfile`](Dockerfile) works for hosts that run containers. The embedding model has to be the same
+for indexing and queries, and pgvector's HNSW index supports up to 2,000 dims.

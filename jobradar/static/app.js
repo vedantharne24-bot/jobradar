@@ -1,7 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const LEVELS = { intern: "Internship", entry: "Entry level", senior: "Senior" };
 const SCORED = 10; // the server only scores the top 10 (rerank_top)
-const FILE_HINT = "PDF or TXT, up to 5 MB." + (matchMedia("(pointer: fine)").matches ? " You can also drop it here." : "");
+const MAX_FILE = 4_000_000;
+const FILE_HINT = "PDF or TXT, up to 4 MB." + (matchMedia("(pointer: fine)").matches ? " You can also drop it here." : "");
 
 let mode = "match";
 let latest = 0; // number of the newest request, so a slow old answer can't replace a newer one
@@ -16,15 +17,26 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// a random number to count visitors with, see usage.py
+const visitor = (() => {
+  try {
+    localStorage.visitor ||= crypto.randomUUID();
+    return localStorage.visitor;
+  } catch {
+    return ""; // storage is blocked, that's fine
+  }
+})();
+
 async function api(path, body) {
+  const headers = { "X-Visitor": visitor };
+  if (body && !(body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
   let resp;
   try {
-    resp = await fetch(path, body && {
-      method: "POST",
-      ...(body instanceof FormData
-        ? { body }
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-    });
+    // keepalive: a click is still counted when the page closes. browsers only allow it for small requests
+    resp = await fetch(path, body ? { method: "POST", headers, body, keepalive: path === "api/usage" } : { headers });
   } catch {
     throw new Error("Can't reach the server. Check your connection and try again.");
   }
@@ -33,6 +45,8 @@ async function api(path, body) {
   // our own errors are plain text, everything else gets a general message
   throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong on the server. Try again.");
 }
+
+const report = (kind) => api("api/usage", { kind }).catch(() => {});
 
 function filters() {
   return {
@@ -56,6 +70,10 @@ function setMode(next) {
 
 async function readFile(file) {
   if (!file || $("pick").disabled) return;
+  if (file.size > MAX_FILE) {
+    $("error").textContent = "That file is over 4 MB. Please use a smaller one.";
+    return;
+  }
   $("pick").disabled = $("go").disabled = true;
   $("error").textContent = "";
   $("found").replaceChildren();
@@ -162,7 +180,9 @@ async function matchResume(me, resume) {
     setStatus(countText(scored.results.length), "Best matches first. Only the top 10 are scored.");
     showJobs(scored.results, { mine: scored.resume_skills });
   } else {
-    setStatus(countText(quick.results.length), "The AI scores aren't available right now. These are in search order.");
+    setStatus(countText(quick.results.length), scored?.limit_reached
+      ? "Today's AI scores are used up, so these are in search order. Scores are back tomorrow."
+      : "The AI scores aren't available right now. These are in search order.");
     showJobs(quick.results, { mine: quick.resume_skills });
   }
 }
@@ -284,12 +304,18 @@ function age(date) {
   return "Posted " + new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(-n, unit);
 }
 
+$("list").addEventListener("click", (e) => {
+  if (e.target.closest("a")) report("click");
+});
+
 // ---------- start ----------
 
 setMode("match");
 $("fileInfo").textContent = FILE_HINT;
 
+report("open");
 api("api/stats").then((s) => {
+  if (s.ai_name) $("aiName").textContent = `${s.ai_name}, an AI service,`;
   const when = s.last_refresh
     ? new Date(s.last_refresh).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "never";
   $("stats").textContent =

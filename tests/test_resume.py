@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jobradar.api import app
-from jobradar.resume import MAX_BYTES, MAX_CHARS, ResumeError, resume_text
+from jobradar.resume import MAX_BYTES, MAX_CHARS, ResumeError, hide_contacts, resume_text
 
 LINES = ["Asha Rao", "Skills: Python, FastAPI, PostgreSQL, Docker", "Project: URL shortener with rate limits"]
 
@@ -43,7 +43,7 @@ def test_txt_is_cleaned_and_cut():
     (b"definitely not a pdf" * 10, "cv.pdf", "Couldn't open"),
     (make_pdf(["scan"]), "cv.pdf", "enough text"),
     (b"x" * 100, "cv.docx", "PDF or TXT"),
-    (b"x" * (MAX_BYTES + 1), "cv.txt", "5 MB"),
+    (b"x" * (MAX_BYTES + 1), "cv.txt", "4 MB"),
 ])
 def test_bad_files_get_a_clear_message(data, name, message):
     with pytest.raises(ResumeError, match=message):
@@ -56,3 +56,13 @@ def test_upload_endpoint():
     assert ok.status_code == 200 and "FastAPI" in ok.json()["text"]
     bad = client.post("/api/resume", files={"file": ("cv.docx", b"x" * 100)})
     assert bad.status_code == 422 and bad.json()["detail"] == "Please upload a PDF or TXT file."
+
+
+def test_hide_contacts_keeps_everything_else():
+    text = ("Asha Rao, Pune | +91 98765 43210 | asha@mail.test | linkedin.com/in/asha | asha.github.io/cv\n"
+            "B.Tech 2021 - 2025, CGPA 8.9. Cut load time by 40%. Python, github actions, Node.js")
+    hidden = hide_contacts(text)
+    for secret in ("98765", "43210", "asha@", "linkedin.com", "github.io"):
+        assert secret not in hidden
+    for kept in ("Asha Rao, Pune", "2021 - 2025", "8.9", "40%", "github actions", "Node.js"):
+        assert kept in hidden

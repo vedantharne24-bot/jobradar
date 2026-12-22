@@ -37,7 +37,7 @@
           <div class="drop" id="drop">
             <button type="button" class="pick" id="pick">Choose your resume</button>
             <input type="file" id="file" accept=".pdf,.txt" hidden>
-            <p id="fileInfo" role="status">PDF or TXT, up to 5 MB.</p>
+            <p id="fileInfo" role="status">PDF or TXT, up to 4 MB.</p>
             <div class="chips" id="found"></div>
           </div>
           <details id="textBox">
@@ -84,7 +84,8 @@
 
         <button class="go" id="go" type="submit">Find my matches</button>
         <p class="error" id="error" role="alert"></p>
-        <p class="note" id="privacy">Your resume isn't saved. You can leave out your phone number and address; they aren't needed.</p>
+        <p class="note" id="privacy">Your resume isn't saved. To compare it with jobs, its text goes to <span id="aiName">an AI service</span>
+          without your email, phone number and links.</p>
       </form>
     </main>
   </div>
@@ -102,6 +103,7 @@
 <footer class="wrap">
   <p>Jobs come from the companies' own public job boards, and every link opens the original posting.
     Scores and reasons are written by AI and can be wrong, so read the job yourself before you decide.</p>
+  <p>Visits are counted with a random number kept in your browser. No names, resumes or searches are stored.</p>
   <p><a href="https://github.com/vedantharne24-bot/jobradar">How it works, on GitHub</a></p>
 </footer>
 

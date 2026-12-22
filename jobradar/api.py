@@ -2,18 +2,20 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import usage
 from .config import get_settings
 from .db import make_pool
 from .embed import Embedder
-from .matching import match_resume, search
+from .matching import add_scores, match_resume, search
 from .rerank import Reranker
-from .resume import MAX_BYTES, ResumeError, resume_text
+from .resume import MAX_BYTES, ResumeError, hide_contacts, resume_text
 from .search import Filters, fetch_jobs
 from .skills import extract_skills
+from .text import about_role
 
 STATIC = Path(__file__).with_name("static")
 Mode = Literal["hybrid", "keyword", "vector"]
@@ -33,11 +35,15 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="jobradar", lifespan=lifespan)
 
 
+def visitor(x_visitor: str | None = Header(None)) -> str:
+    return usage.visitor_id(x_visitor)
+
+
 def job_out(job: dict, reason=None) -> dict:
     out = {k: v for k, v in job.items() if k != "description"}
-    out["snippet"] = " ".join(job["description"][:300].split())
+    out["snippet"] = " ".join(about_role(job["description"])[:300].split())
     if reason:
-        out["match"] = reason.model_dump(exclude={"job_id"})
+        out["match"] = reason.model_dump(exclude={"job_id", "same_field"})
     return out
 
 
@@ -50,9 +56,11 @@ def api_search(
     location: str | None = None,
     level: Level | None = None,
     limit: int = Query(20, ge=1, le=50),
+    who: str = Depends(visitor),
 ):
     filters = Filters(remote=remote, location=location, level=level)
     with request.app.state.pool.connection() as conn:
+        usage.count(conn, who, "search")
         jobs = search(conn, request.app.state.embedder, q, filters, mode=mode, limit=limit)
     return {"results": [job_out(j) for j in jobs]}
 
@@ -68,17 +76,25 @@ class MatchRequest(BaseModel):
 
 
 @app.post("/api/match")
-def api_match(request: Request, body: MatchRequest):
+def api_match(request: Request, body: MatchRequest, who: str = Depends(visitor)):
     settings = get_settings()
+    state = request.app.state
     filters = Filters(remote=body.remote, location=body.location, level=body.level)
-    reranker = request.app.state.reranker if body.rerank else None
-    with request.app.state.pool.connection() as conn:
-        result = match_resume(conn, request.app.state.embedder, body.resume, filters,
-                              mode=body.mode, limit=body.limit, reranker=reranker,
-                              rerank_top=settings.rerank_top)
+    resume = hide_contacts(body.resume)
+    with state.pool.connection() as conn:
+        limit_reached = body.rerank and not usage.may_score(
+            conn, who, settings.scores_per_visitor, settings.scores_per_day)
+        rerank = body.rerank and not limit_reached
+        # the page asks twice: for the jobs first (a match), then for the scores
+        if not limit_reached:
+            usage.count(conn, who, "score" if rerank else "match")
+        result = match_resume(conn, state.embedder, resume, filters, mode=body.mode, limit=body.limit)
+    if rerank:  # after giving the connection back, or a few slow replies would block everyone else
+        add_scores(result, resume, state.reranker, settings.rerank_top)
     return {
         "resume_skills": result.resume_skills,
         "reranked": bool(result.reasons),
+        "limit_reached": limit_reached,
         "results": [job_out(j, result.reasons.get(j["id"])) for j in result.jobs],
     }
 
@@ -112,6 +128,16 @@ def api_skills(body: TextIn):
     return {"skills": extract_skills(body.text)}
 
 
+class UsageIn(BaseModel):
+    kind: Literal["open", "click"]  # the page reports these, the rest is counted above
+
+
+@app.post("/api/usage", status_code=204)
+def api_usage(request: Request, body: UsageIn, who: str = Depends(visitor)):
+    with request.app.state.pool.connection() as conn:
+        usage.count(conn, who, body.kind)
+
+
 @app.get("/api/stats")
 def api_stats(request: Request):
     with request.app.state.pool.connection() as conn:
@@ -124,7 +150,7 @@ def api_stats(request: Request):
         last = conn.execute(
             "select max(finished_at) as last_refresh from ingest_runs where error is null"
         ).fetchone()
-    return {**counts, **last}
+    return {**counts, **last, "ai_name": get_settings().ai_name}
 
 
 class Page(StaticFiles):

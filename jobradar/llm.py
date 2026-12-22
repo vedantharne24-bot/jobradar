@@ -2,6 +2,8 @@ import httpx
 
 from .config import Settings, get_settings
 
+MAX_TOKENS = 2000  # a batch of 5 scored jobs is about 600. stops a reply that never ends
+
 
 class LLM:
     """Minimal client for any OpenAI-compatible /chat/completions endpoint."""
@@ -15,7 +17,8 @@ class LLM:
         )
 
     def chat(self, messages: list[dict], json_mode: bool = True, temperature: float = 0.0) -> str:
-        body = {"model": self.s.llm_model, "messages": messages, "temperature": temperature}
+        body = {"model": self.s.llm_model, "messages": messages, "temperature": temperature,
+                "max_tokens": MAX_TOKENS, **self.s.llm_extra}
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         if self.s.llm_reasoning_effort:

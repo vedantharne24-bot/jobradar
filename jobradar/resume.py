@@ -3,7 +3,7 @@ import re
 
 from pypdf import PdfReader
 
-MAX_BYTES = 5_000_000
+MAX_BYTES = 4_000_000  # vercel doesn't accept requests over 4.5 MB
 MAX_PAGES = 5
 MAX_CHARS = 20_000  # same limit as /api/match
 MIN_CHARS = 50
@@ -11,6 +11,19 @@ MIN_CHARS = 50
 
 class ResumeError(ValueError):
     """The message is shown to the user as is."""
+
+
+_EMAIL = re.compile(r"\S+@\S+\.\w+")
+_LINK = re.compile(r"(?:https?://|www\.)\S+|\b(?:github|gitlab|linkedin|leetcode)\.com/\S+|\S+\.github\.io\S*",
+                   re.I)
+_PHONE = re.compile(r"\+?\(?\d[\d ()-]{8,16}\d")
+
+
+def hide_contacts(resume: str) -> str:
+    """Take out emails, links and phone numbers. The models don't need them to compare jobs."""
+    text = _LINK.sub("", _EMAIL.sub("", resume))
+    # 10 digits or more, so "2021 - 2025" stays
+    return _PHONE.sub(lambda m: "" if len(re.sub(r"\D", "", m[0])) >= 10 else m[0], text)
 
 
 def resume_text(data: bytes, filename: str) -> str:

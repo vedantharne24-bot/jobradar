@@ -1,6 +1,21 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# what changes when the models run on Cloudflare Workers AI instead of a local Ollama
+CLOUDFLARE = {
+    "embed_model": "@cf/google/embeddinggemma-2",
+    "embed_doc_prefix": "title: none | text: ",
+    "embed_query_prefix": "task: search result | query: ",
+    "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+    "llm_reasoning_effort": "",
+    "llm_extra": {"chat_template_kwargs": {"enable_thinking": False}},
+    "ai_name": "Cloudflare",
+    # the free plan has 10,000 "neurons" a day. one scored match takes about 70
+    "scores_per_visitor": 10,
+    "scores_per_day": 120,
+}
 
 
 class Settings(BaseSettings):
@@ -26,11 +41,32 @@ class Settings(BaseSettings):
     llm_timeout: float = 180
     # "none" turns off thinking on qwen3 / gemini 2.5 flash, set empty to not send it
     llm_reasoning_effort: str = "none"
+    llm_extra: dict = {}  # anything else a provider wants in the request
+
+    # set these two and both models run on Cloudflare
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+
+    ai_name: str = ""  # shown on the page: who gets to see the resume text
+    # AI scores per day, 0 = no limit
+    scores_per_visitor: int = 0
+    scores_per_day: int = 0
 
     rerank_top: int = 10
     rerank_batch: int = 5
 
     boards_file: str = "boards.toml"
+
+    @model_validator(mode="after")
+    def use_cloudflare(self):
+        if self.cloudflare_account_id and self.cloudflare_api_token:
+            url = f"https://api.cloudflare.com/client/v4/accounts/{self.cloudflare_account_id}/ai/v1"
+            values = {**CLOUDFLARE, "embed_base_url": url, "llm_base_url": url,
+                      "embed_api_key": self.cloudflare_api_token, "llm_api_key": self.cloudflare_api_token}
+            for name, value in values.items():
+                if name not in self.model_fields_set:  # settings given by hand win
+                    setattr(self, name, value)
+        return self
 
 
 @lru_cache
